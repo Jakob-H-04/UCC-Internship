@@ -4,6 +4,7 @@ import time
 import math
 import numpy as np
 import matplotlib.pyplot as plt
+from scipy.signal import find_peaks, peak_widths
 
 '''
 rm = pyvisa.ResourceManager() # create a list of all visa resources attached to the PC
@@ -74,11 +75,18 @@ plt.grid()
 '''
 
 class VISA_Iface(object):
+    '''
+    VISA interface for the OSA AQ6370D to find it, open communication, measure and close comunication again
 
+    specalties: 3001 or 5001 sampling points don't work with a span of 1 nm
+                1001 sampling points, 0.05 resolution and a span of 20 nm doesn't work if all together
+    '''
     def __init__(self, address=None):
-
+        '''
+        defines the setable parameter, finds the OSA if necessery and opens communication
+        '''
         try:
-            self.MOD_NAME_STR = "OSA_AQ6370D_Lib"
+            self.MOD_NAME_STR = "OSA_AQ6370D_time_Lib"
             self.FUNC_NAME = ".VISA_Iface()" # use this in exception handling messages
             self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -109,7 +117,7 @@ class VISA_Iface(object):
 
             self.traces = {'A':'TRA', 'B':'TRB', 'C':'TRC', 'D':'TRD', 'E':'TRE', 'F':'TRF', 'G':'TRG'}
 
-            self.sensetivities = {'HIGH1':3, 'HIGH2':4, 'HIGH3':5}
+            self.sensitivities = {'HIGH1':3, 'HIGH2':4, 'HIGH3':5}
 
             self.resolutions = [0.05, 0.1]
 
@@ -117,6 +125,8 @@ class VISA_Iface(object):
             self.min_averages = 1
             self.start_average = 1
 
+            self.Chilas_Sweep_Data_Folder_Address = 'C:/Users/ja_he/OneDrive - Hochschule Coburg/Praxissemester-Jakobs_Laptop/UCC-Internship/optical measurements/Chilas_Sweep_Data'
+            
             self.sampling_points = [1001, 3001, 5001]
 
             if self.address == None:
@@ -132,15 +142,22 @@ class VISA_Iface(object):
 
 
     def Find_OSA_AQ6370D(self):
-
+        '''
+        lists all VISA devices, queries the *IDN? and checks if 'GPIB0' is in the answer
+        '''
         self.FUNC_NAME = ".Find_OSA_AQ6370D()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
         
         try: 
             rm = pyvisa.ResourceManager()
             addresses = rm.list_resources()
+            #print(addresses)
             if len(addresses) > 0:
-                self.address = addresses[0]
+                for address in addresses:
+                    if 'GPIB0' in address:
+                        self.address = address
+                        print('found OSA as ' + address)
+                        break
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no visa device found'
                 raise Exception
@@ -150,7 +167,9 @@ class VISA_Iface(object):
 
 
     def Open_Comm(self):
-
+        '''
+        Opens the communication to the OSA and sets the start parameter
+        '''
         self.FUNC_NAME = ".Open_Comm()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
         
@@ -167,7 +186,7 @@ class VISA_Iface(object):
                 self.Set_Active_Trace()
                 self.Set_Resolution(0.1)
                 self.Set_Sensitivity_by_string('HIGH1')
-                self.Set_Wavelength_Span(10)
+                self.Set_Wavelength_Span(20)
                 self.Set_Sampling_Point(1001)
 
 
@@ -180,7 +199,9 @@ class VISA_Iface(object):
 
 
     def IdentyOSA_AQ6370D(self):
-        
+        '''
+        Qeries and prints the *IDN? comand
+        '''
         self.FUNC_NAME = ".IdentyOSA_AQ6370D()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -196,7 +217,9 @@ class VISA_Iface(object):
 
 
     def Close(self):
-
+        '''
+        Closes the conection to the OSA
+        '''
         self.FUNC_NAME = ".Close()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -214,7 +237,9 @@ class VISA_Iface(object):
 
     
     def Get_Sweep_Time_Given(self):
-
+        '''
+        Queries sensitivity, span and the number of points that are set on the OSA and returns the corresponding time from self.time_dict_given
+        '''
         self.FUNC_NAME = ".Get_Sweep_Time_Given()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -236,8 +261,10 @@ class VISA_Iface(object):
             print(e)
 
     
-    def Get_Sweep_Time_Self(self):
-
+    def Get_Sweep_Time_Self(self):  #take a look on that before using
+        '''
+        Queries sensitivity, span and the number of points that are set on the OSA and returns the corresponding time from self.time_dict_given
+        '''
         self.FUNC_NAME = ".Get_Sweep_Time_Self()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -256,13 +283,18 @@ class VISA_Iface(object):
     
 
     def Set_Wavelength_Center_Span(self, center_wl_nm, wl_span_nm):
-
+        '''
+        Sets the wavelength center and span in one funktoin
+        
+        wl_span_nm must be in self.sweep_spans
+        wl_center_nm must be between self.stop_wavelength_min and self.start_wavelength_max
+        '''
         self.FUNC_NAME = ".Set_Wavelength_Center_Span()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
             c1 = self.conection[0]
-            c2 = True if self.stop_wavelength_min < center_wl_nm and center_wl_nm < self.start_wavelength_max else False
+            c2 = True if self.stop_wavelength_min < center_wl_nm < self.start_wavelength_max else False
             c3 = True if  wl_span_nm in self.sweep_spans else False
             c10 = c1 and c2 and c3
 
@@ -295,22 +327,26 @@ class VISA_Iface(object):
             print(e)
 
 
-    def Set_Wavelength_Center(self, center):
-
+    def Set_Wavelength_Center(self, center_nm):
+        '''
+        sets the wavelength center,
+        
+        center_nm must be between self.stop_wavelength_min and self.start_wavelength_max
+        '''
         self.FUNC_NAME = ".Set_Wavelength_Center()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
             c1 = self.conection[0]
-            c2 = True if self.stop_wavelength_min < center < self.start_wavelength_max else False
+            c2 = True if self.stop_wavelength_min < center_nm < self.start_wavelength_max else False
             c10 = c1 and c2
 
             if c10:
-                if float(self.res_manag.query('SENSe:WAVelength:CENTer?')) == center*10**-9:
-                    print(f'center wavelength is {center}nm')
+                if float(self.res_manag.query('SENSe:WAVelength:CENTer?')) == center_nm*10**-9:
+                    print(f'center wavelength is {center_nm}nm')
                 else:
-                    self.res_manag.write(f'SENSe:WAVelength:CENTer {center}NM')
-                    print(f'set center wavelength to {center}nm')
+                    self.res_manag.write(f'SENSe:WAVelength:CENTer {center_nm}NM')
+                    print(f'set center wavelength to {center_nm}nm')
             else:
                 if not c1:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
@@ -322,22 +358,26 @@ class VISA_Iface(object):
             print(e)
 
 
-    def Set_Wavelength_Span(self, span):
-
+    def Set_Wavelength_Span(self, span_nm):
+        '''
+        sets the wavelength span,
+        
+        span_nm must be in self.sweep_spans
+        '''
         self.FUNC_NAME = ".Set_Wavelength_Span()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
             c1 = self.conection[0]
-            c2 = True if span in self.sweep_spans else False
+            c2 = True if span_nm in self.sweep_spans else False
             c10 = c1 and c2
 
             if c10:
-                if float(self.res_manag.query('SENSe:WAVelength:SPAN?')) == span*10**-9:
-                    print(f'wavelength span is {span}nm')
+                if float(self.res_manag.query('SENSe:WAVelength:SPAN?')) == span_nm*10**-9:
+                    print(f'wavelength span is {span_nm}nm')
                 else:
-                    self.res_manag.write(f'SENSe:WAVelength:SPAN {span}NM')
-                    print(f'set wavelength span to {span}nm')
+                    self.res_manag.write(f'SENSe:WAVelength:SPAN {span_nm}NM')
+                    print(f'set wavelength span to {span_nm}nm')
             else:
                 if not c1:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
@@ -350,7 +390,11 @@ class VISA_Iface(object):
 
 
     def Set_Resolution(self, resolution_nm):
-
+        '''
+        sets the sweep resolution,
+        
+        resolutoion must be in self.resolutions
+        '''
         self.FUNC_NAME = ".Set_Resolution()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -377,7 +421,11 @@ class VISA_Iface(object):
 
 
     def Set_Sampling_Point(self, no_points):
-
+        '''
+        sets the sampling points per sweep,
+        
+        no_points must be in self.sampling_points
+        '''
         self.FUNC_NAME = ".Set_Sampling_Point()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -404,12 +452,15 @@ class VISA_Iface(object):
 
 
     def Sweep(self):
-
+        '''
+        Starts the sweep and waits untill the sweep is finished
+        '''
         self.FUNC_NAME = ".Sweep()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
             if self.conection[0]:
+                self.res_manag.write(':CALCulate:MARKer:AOFF')
                 Time = self.Get_Sweep_Time_Given()
                 self.res_manag.write(':INITiate')
                 if Time > 60:
@@ -426,7 +477,9 @@ class VISA_Iface(object):
 
 
     def Stop_Sweep(self):
-
+        '''
+        should interupt the running sweep, but can't do it because of the integrated sleep in the Sweep() funktion
+        '''
         self.FUNC_NAME = ".Stop_Sweep()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -445,7 +498,12 @@ class VISA_Iface(object):
 
 
     def Set_Active_Trace(self, trace_letter='A'):
-
+        '''
+        sets the aktive trace,  
+        
+        trace_letter must be in self.traces.keys()
+        if no trace_letter is given, trace_letter will be set to 'A'
+        '''
         self.FUNC_NAME = ".Set_Active_Trace()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -472,7 +530,11 @@ class VISA_Iface(object):
 
 
     def Set_Sensitivity_by_string(self, mode):
-
+        '''
+        sets the sweep sensitivity,
+        
+        mode must be a string in self.sensitvitys.keys()
+        '''
         self.FUNC_NAME = ".Set_Sensitivity_by_string()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -480,21 +542,21 @@ class VISA_Iface(object):
             if isinstance(mode, str):
                 mode = mode.strip("'")
             c1 = self.conection[0]
-            c2 = True if mode in self.sensetivities.keys() else False
+            c2 = True if mode in self.sensitivities.keys() else False
             c10 = c1 and c2
 
             if c10:
                 
-                if float(self.res_manag.query('SENSe:SENSe?')) == self.sensetivities[mode]:
+                if float(self.res_manag.query('SENSe:SENSe?')) == self.sensitivities[mode]:
                     print(f'sensitivity is {mode}')
                 else:
-                    self.res_manag.write(f'SENSe:SENSe {self.sensetivities[mode]}')
+                    self.res_manag.write(f'SENSe:SENSe {self.sensitivities[mode]}')
                     print('set sensitivity to '+mode)
             else:
                 if not c1:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
                 if not c2:
-                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n mode must be in {self.sensetivities.keys()}'
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n mode must be in {self.sensitivities.keys()}'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
@@ -502,27 +564,31 @@ class VISA_Iface(object):
 
 
     def Set_Sensitivity_by_number(self, mode):
-
+        '''
+        sets the sweep sensitivity,
+        
+        mode must be a number in self.sensitvitys.values()
+        '''
         self.FUNC_NAME = ".Set_Sensitivity_by_number()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
             c1 = self.conection[0]
-            c2 = True if mode in self.sensetivities.values() else False
+            c2 = True if mode in self.sensitivities.values() else False
             c10 = c1 and c2
 
             if c10:
                 
                 if float(self.res_manag.query('SENSe:SENSe?')) == mode:
-                    print(f'sensitivity is {next(key for key, value in self.sensetivities.items() if value == mode)}')
+                    print(f'sensitivity is {next(key for key, value in self.sensitivities.items() if value == mode)}')
                 else:
                     self.res_manag.write(f'SENSe:SENSe {mode}')
-                    print(f'set sensitivity to {next(key for key, value in self.sensetivities.items() if value == mode)}')
+                    print(f'set sensitivity to {next(key for key, value in self.sensitivities.items() if value == mode)}')
             else:
                 if not c1:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
                 if not c2:
-                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n mode must be in {self.sensetivities.values()}'
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n mode must be in {self.sensitivities.values()}'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
@@ -530,7 +596,12 @@ class VISA_Iface(object):
 
 
     def Get_Trace_Data(self, trace_letter='A'):
-
+        '''
+        Queries the trace data for the recomendet trace and returns them,
+        
+        trace_letter must be in self.traces.keys()
+        if no trace_letter is given, trace_letter will be set to 'A'
+        '''
         self.FUNC_NAME = ".Get_Trace_Data()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -560,25 +631,68 @@ class VISA_Iface(object):
             print(e)
 
 
-    def Plot_Trace(self, trace_letter='A'):
-
-        self.FUNC_NAME = ".Plot_Trace()" # use this in exception handling messages
+    def Get_Double_Trace_Data(self, trace_letter='A'):
+        '''
+        Queries the trace data for the recomendet trace, doubles the power and returns the data,
+        
+        trace_letter must be in self.traces.keys()
+        if no trace_letter is given, trace_letter will be set to 'A'
+        '''
+        self.FUNC_NAME = ".Get_Double_Trace_Data()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
-            if isinstance(trace_letter, str):
-                trace_letter.split("'")
             c1 = self.conection[0]
             c2 = True if trace_letter in self.traces.keys() else False
             c10 = c1 and c2
 
             if c10:
+                wl_x_string = self.res_manag.query(f'TRACE:X? {self.traces[trace_letter]}')
+                power_y_string= self.res_manag.query(f'TRACE:Y? {self.traces[trace_letter]}')
+                wl_x_list = [float(x)+3 for x in wl_x_string.split(',')]
+                power_y_list = [float(y) for y in power_y_string.split(',')]
+                wl_X = np.array(wl_x_list)
+                wl_X_nm = wl_X*10**9
+                power_Y_dBm = np.array(power_y_list)
+                print(f'trace {trace_letter} exported')
+                return wl_X_nm, power_Y_dBm
+            else:
+                if not c1:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n trace_letter must be in {self.traces.keys()}'
+                raise Exception
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+
+    def Plot_Trace(self, trace_letter='A', peaks=None):
+        '''
+        Get trace data of the required trace and fit it into a plot,
+        
+        trace_letter must be in self.traces.keys()
+        if no trace_letter is given, trace_letter will be set to 'A'
+        '''
+        self.FUNC_NAME = ".Plot_Trace()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
+
+        try:
+            c1 = self.conection[0]
+            c2 = True if trace_letter in self.traces.keys() else False
+            c3 = True if isinstance(peaks, np.ndarray) or peaks == None else False
+            c10 = c1 and c2
+
+            if c10:
                 X_data, Y_data = self.Get_Trace_Data(trace_letter)
                 plt.plot(X_data, Y_data, marker = ' ', linestyle = '-', color = 'b', label = f'Trace {trace_letter}')
-                X_max, Y_max = self.Get_Max_Coordinates()
-                plt.scatter(X_max, Y_max, marker = 'x', color = 'r', label = 'Max')
-                X_min, Y_min = self.Get_Min_Coordinates()
-                plt.scatter(X_min, Y_min, marker = 'x', color = 'g', label = 'Min')
+                if peaks == None:
+                    X_max, Y_max = self.Get_Max_Coordinates()
+                    plt.scatter(X_max, Y_max, marker = 'x', color = 'r', label = 'Max')
+                    X_min, Y_min = self.Get_Min_Coordinates()
+                    plt.scatter(X_min, Y_min, marker = 'x', color = 'g', label = 'Min')
+                else:
+                    plt.plot(X_data[peaks], Y_data[peaks], 'xr', label = 'peaks')
 
                 plt.xlabel('wavelength in nm')
                 plt.ylabel('power in dBm')
@@ -592,42 +706,241 @@ class VISA_Iface(object):
                     self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
                 if not c2:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n trace_letter must be in {self.traces.keys()}'
+                if not c3:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\npeaks must be an numpy array or None'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
             print(e)
 
-    def Export_Trace_File(self, letter='A'):
-
+    def Export_Trace_File(self, trace_letter='A', comment=None, file_name=None, folder_address=None):
+        '''
+        Gets the trace data from the OSA and writes it to a text file,
+        
+        trace_letter must be in self.traces.keys()
+        if no trace_letter is given, trace_letter will be set to 'A'
+        comment, if not None, adds a comment in the first line with a # before it
+        file_name sets the file name, if file_name is None, the file name wil be f'Trace_{trace_letter}.txt'
+        folder_address gives the path to a folder, attention change'\' to '/' to avoide unicode errors 
+        '''
         self.FUNC_NAME = ".Export_Trace_File()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
-            if self.res_manag.query('TRACe:ACTive?') != self.traces[letter]:
-                self.res_manag.write(f'TRACe:ACTive {self.traces[letter]}')
-            data_string = 'Trace_'+letter+'.txt'
-            sensitivity = { "3": 'HIGH1', "4": 'HIGH2', "5": 'HIGH3'}
-            sens = sensitivity[self.res_manag.query('SENSe:SENSe?')[0]]
-            resolution = float(self.res_manag.query('SENSe:BANDwidth:RESolution?'))*10**9
-            span_nm = float(self.res_manag.query('SENSE:WAVELENGTH:SPAN?'))*10**9
-            n_points = float(self.res_manag.query('SENSE:SWEEP:POINTS?')) 
-            averiges = self.res_manag.query('SENSe:AVERage:COUNt?').strip()
-            conditions = '#SPAN'+str(span_nm)+sens+'RES'+str(resolution)+'POINTS'+str(n_points)+'AVERIGE'+averiges+'\n'
-            #print(conditions)
-            x_dBm, y_nm = self.Get_Trace_Data(letter)
-            value_list = []
-            for i in range(0,len(x_dBm)):
-                x_y = (f'{x_dBm[i]},{y_nm[i]}\n')
-                value_list.append(x_y)
-            with open(data_string, 'a') as f:
-                f.write(conditions)
-                f.writelines(value_list)
+            c1 = self.conection[0]
+            c2 = True if trace_letter in self.traces.keys() else False
+            c3 = True if comment is None or isinstance(comment, str) else False
+            c4 = True if file_name is None or (isinstance(file_name, str) and ' ' not in file_name) else False
+            c5 = True if folder_address is None or isinstance(folder_address, str) else False
+            c10 = c1 and c2 and c3 and c4 and c5
+
+            if c10:
+                if self.res_manag.query('TRACe:ACTive?') != self.traces[trace_letter]:
+                    self.res_manag.write(f'TRACe:ACTive {self.traces[trace_letter]}')
+                if file_name is None:
+                    data_string = f'Trace_{trace_letter}.txt'
+                else:
+                    if file_name[-4:] == '.txt':
+                        data_string = file_name
+                    else:
+                        data_string = file_name+'.txt'
+                if folder_address is None:
+                    path = data_string
+                else:
+                    path = f'{folder_address}\\{data_string}'
+                x_dBm, y_nm = self.Get_Trace_Data(trace_letter)
+                value_list = []
+                for i in range(0,len(x_dBm)):
+                    x_y = (f'{x_dBm[i]},{y_nm[i]}\n')
+                    value_list.append(x_y)
+                with open(path, 'w') as f:
+                    if comment is not None:
+                        f.write('#'+comment+'\n')
+                    f.writelines(value_list)
+                print(f'saved trace {trace_letter} as {data_string}')
+            else: 
+                if not c1:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n trace_letter must be in {self.traces.keys()}'
+                if not c3:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n comment must be a string or None'
+                if not c4:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n file_name must be a wite space free string or None'
+                if not c5:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n folder_address must be a string or None'
+                raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
             print(e)
 
-    def Get_Max_Coordinates(self):
+    def Export_Doubled_Trace_File(self, trace_letter='A', comment=None, file_name=None, folder_address=None):
+        '''
+        Gets the doubled trace data from the OSA and writes it to a text file,
+        
+        trace_letter must be in self.traces.keys()
+        if no trace_letter is given, trace_letter will be set to 'A'
+        comment, if not None, adds a comment in the first line with a # before it
+        file_name sets the file name, if file_name is None, the file name wil be f'Trace_{trace_letter}.txt'
+        folder_address gives the path to a folder, attention change'\' to '/' to avoide unicode errors 
+        '''
+        self.FUNC_NAME = ".Export_Doubled_Trace_File()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
+        try:
+            c1 = self.conection[0]
+            c2 = True if trace_letter in self.traces.keys() else False
+            c3 = True if comment is None or isinstance(comment, str) else False
+            c4 = True if file_name is None or (isinstance(file_name, str) and ' ' not in file_name) else False
+            c5 = True if folder_address is None or isinstance(folder_address, str) else False
+            c10 = c1 and c2 and c3 and c4 and c5
+
+            if c10:
+                if self.res_manag.query('TRACe:ACTive?') != self.traces[trace_letter]:
+                    self.res_manag.write(f'TRACe:ACTive {self.traces[trace_letter]}')
+                if file_name is None:
+                    data_string = f'Trace_{trace_letter}.txt'
+                else:
+                    if file_name[-4:] == '.txt':
+                        data_string = file_name
+                    else:
+                        data_string = file_name+'.txt'
+                if folder_address is None:
+                    path = data_string
+                else:
+                    path = f'{folder_address}\\{data_string}'
+                x_dBm, y_nm = self.Get_Double_Trace_Data(trace_letter)
+                value_list = []
+                for i in range(0,len(x_dBm)):
+                    x_y = (f'{x_dBm[i]},{y_nm[i]}\n')
+                    value_list.append(x_y)
+                with open(path, 'w') as f:
+                    if comment is not None:
+                        f.write('#'+comment+'\n')
+                    f.writelines(value_list)
+                print(f'saved trace {trace_letter} as {data_string}')
+            else: 
+                if not c1:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n trace_letter must be in {self.traces.keys()}'
+                if not c3:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n comment must be a string or None'
+                if not c4:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n file_name must be a wite space free string or None'
+                if not c5:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n folder_address must be a string or None'
+                raise Exception
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+    def Plot_Exported_Trace(self, file_name, folder_address=None):
+        '''
+        creates and saves a plot from the .txt file given under the same name as jpg,
+        
+        file_name must be the name of a real .txt file in this folder that was created from the Export_Trace_File() function
+        folder_address gives the path to a folder, attention change'\' to '/' to avoide unicode errors 
+        '''
+        self.FUNC_NAME = ".Plot_Exported_Trace()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
+
+        try:
+            x_nm = []
+            y_dBm = []
+            title = ''
+
+            c1 = True if isinstance(file_name, str) and ' ' not in file_name else False
+            c2 = True if isinstance(folder_address, str) or None else False
+            c10 = c1 and c2
+
+            if c10:
+                if file_name[-4:] != '.txt':
+                    file_name = file_name+'.txt'
+                if folder_address is None:
+                    path = file_name
+                else:
+                    path = f'{folder_address}\\{file_name}'
+                with open(path, 'r') as f:
+                    for line in f:
+                        line.strip()
+                        if line.startswith('#'):
+                            line.strip('#')
+                            title = title + line
+                        elif line == '\n' or not line:
+                            continue
+                        else:
+                            line.strip('()')
+                            xy = line.split(',')
+                            x = float(xy[0])
+                            y = float(xy[-1])
+                            x_nm.append(x)
+                            y_dBm.append(y)
+                
+                plt.figure()
+                plt.plot(x_nm, y_dBm, marker = ' ', linestyle = '-', color = 'b')
+                plt.xlabel('wavelength in nm')
+                plt.xlim(min(x_nm), max(x_nm))
+                plt.ylabel('power in dBm')
+                plt.ylim(-80, 20)
+                plt.title(title)
+                plt.grid()
+
+                plot_name = file_name[:-4] + '.jpg'
+                plt.savefig(fname=plot_name)
+                plt.close()
+                print('plot is saved as ' + plot_name)
+
+            else:
+                if not c1:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\nfile_name must be a white space free string'
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\nfolder_address must be a string or None'
+                raise Exception
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+
+    def Export_OSA_Settings(self):
+        '''
+        gets the settings of the OSA and saves them in a .txt file
+        '''
+        self.FUNC_NAME = ".Export_OSA_Settings()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
+
+        try:
+            c1 = self.conection[0]
+
+            if c1:
+                file_name = 'OSA_Settings.txt'
+                sensitivity = { "3": 'HIGH1', "4": 'HIGH2', "5": 'HIGH3'}
+                sens = sensitivity[self.res_manag.query('SENSe:SENSe?')[0]]
+                resolution = float(self.res_manag.query('SENSe:BANDwidth:RESolution?'))*10**9
+                center_wavelength = float(self.res_manag.query('SENSe:WAVelength:CENTer?'))*10**9
+                span_nm = float(self.res_manag.query('SENSE:WAVELENGTH:SPAN?'))*10**9
+                n_points = float(self.res_manag.query('SENSE:SWEEP:POINTS?')) 
+                averiges = self.res_manag.query('SENSe:AVERage:COUNt?').strip()
+                with open(file_name, 'w') as f:
+                    f.write('OSA Settings:\n\n')
+                    f.write(f'Sensitivity: {sens}\n')
+                    f.write(f'Resolution: {resolution}nm\n')
+                    f.write(f'Wavelength center: {center_wavelength}nm\n')
+                    f.write(f'Span: {span_nm}nm\n')
+                    f.write(f'Sampling points: {n_points}\n')
+                    f.write(f'Averiges: {averiges}\n')
+            else:
+                self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+                raise Exception
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+
+    def Get_Max_Coordinates(self):
+        '''
+        gets the coordinats of the max-point of aktive and returns them
+        '''
         self.FUNC_NAME = ".Get_Max_Coordinates()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -649,7 +962,9 @@ class VISA_Iface(object):
 
 
     def Get_Min_Coordinates(self):
-
+        '''
+        gets the coordinats of the min-point of aktive and returns them
+        '''
         self.FUNC_NAME = ".Get_Min_Coordinates()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -671,7 +986,9 @@ class VISA_Iface(object):
 
 
     def Get_SMSR(self):
-
+        '''
+        just prints the answer on the SMSR query for now
+        '''
         self.FUNC_NAME = ".Get_SMSR()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -679,7 +996,9 @@ class VISA_Iface(object):
             c1 = self.conection[0]
 
             if c1:
-                print(self.res_manag.query('CALCulate:CATegory SMSR;:CALC:IMM;:CALC:DATA?'))
+                response = self.res_manag.query('CALCulate:CATegory SMSR;:CALC:IMM;:CALC:DATA?')
+                print(response)
+                return response
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
                 raise Exception
@@ -689,7 +1008,9 @@ class VISA_Iface(object):
 
 
     def Get_OSNR(self):
-
+        '''
+        just prints the answer on the OSNR query for now
+        '''
         self.FUNC_NAME = ".Get_OSNR()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -697,7 +1018,9 @@ class VISA_Iface(object):
             c1 = self.conection[0]
 
             if c1:
-                print(self.res_manag.query('CALCulate:CATegory WDM;:CALC:IMM;:CALC:DATA?'))
+                response = self.res_manag.query('CALCulate:CATegory WDM;:CALC:IMM;:CALC:DATA?')
+                print(response)
+                return response
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
                 raise Exception
@@ -707,7 +1030,9 @@ class VISA_Iface(object):
 
 
     def Sweep_Time(self):
-
+        '''
+        this funktion just waits until a sweep is completed and returns the time it lasted
+        '''
         self.FUNC_NAME = ".Sweep_Time()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -724,7 +1049,9 @@ class VISA_Iface(object):
 
 
     def Get_Sweeptime_Dict(self):
-
+        '''
+        this function creates a timetable dict that can be coppied in __init__ and then be yoused by the Get_Sweep_Time_Self() funktion
+        '''
         self.FUNC_NAME = ".Get_Sweeptime_Dict()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -762,8 +1089,44 @@ class VISA_Iface(object):
             print(e)
 
 
-    def OSA_Mode(self):
+    def Get_Peaks(self, x_nm, y_dBm):
+        '''
+        Gets the peaks and returns an array with the positiones in the y array like: [34, 126, 589, 845, 798]
+        so y[34] would be a peak
+        '''
+        self.FUNC_NAME = ".Get_Peaks()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
+        try:
+            c2 = True if isinstance(x_nm, list) or isinstance(x_nm, np.ndarray) else False
+            c3 = True if isinstance(y_dBm, list) or isinstance(y_dBm, np.ndarray) else False
+            c4 = True if len(x_nm)==len(y_dBm) else False
+            c10 = c2 and c3 and c4
+
+            if c10:
+                if isinstance(x_nm, list):
+                    x_nm = np.array(x_nm)
+                if isinstance(y_dBm, list):
+                    y_dBm = np.array(y_dBm)
+                peaks, properties = find_peaks(y_dBm, distance=5, height=-70, width=5, prominence=10)
+                return peaks, properties
+            else:
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n x_nm has to be a list or numpy array'
+                if not c3:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n y_dBm has to be a list or numpy array'
+                if not c4:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n the lists x_nm and y_dBm must have the same length'
+                raise Exception
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+
+    def OSA_Mode(self):
+        '''
+        holdes the comunication open and waits on comands
+        '''
         self.FUNC_NAME = ".OSA_Mode()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -820,7 +1183,9 @@ class VISA_Iface(object):
 
 
     def OSA_Promt(self):
-
+        '''
+        creates the main promt for the OSA_Mode() function
+        '''
         start = '\nOptions for AQ6370D OSA Mode:\n'
         message = '\nInput Value to Indicate Option You Require: '
         newline = '\n'
@@ -908,9 +1273,10 @@ class VISA_Iface(object):
             print(self.ERR_STATEMENT)
             print(e)
 '''
-
+'''
 OSA = VISA_Iface()
 
 OSA.Export_Trace_File()
 
 OSA.Close()
+#'''

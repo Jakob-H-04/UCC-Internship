@@ -129,8 +129,13 @@ class VISA_Iface(object):
         try: 
             rm = pyvisa.ResourceManager()
             addresses = rm.list_resources()
+            #print(addresses)
             if len(addresses) > 0:
-                self.address = addresses[0]
+                for address in addresses:
+                    if 'GPIB0' in address:
+                        self.address = address
+                        print('found OSA as ' + address)
+                        break
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no visa device found'
                 raise Exception
@@ -151,7 +156,7 @@ class VISA_Iface(object):
                 self.conection = [True, self.address]
                 print('OSA_AQ6370D connected successfully')
                 self.IdentyOSA_AQ6370D()
-                self.Set_Average(self.start_average)
+                #self.Set_Average(self.start_average)
                 self.res_manag.write(f':INITiate:SMODe SINGle')
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n self.address must be defined'
@@ -619,31 +624,54 @@ class VISA_Iface(object):
             print(e)
 
 
-    def Export_Trace_File(self, letter='A'):
+    def Export_Trace_File(self, trace_letter='A', comment=None, file_name=None):
 
         self.FUNC_NAME = ".Export_Trace_File()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
         try:
-            if self.res_manag.query('TRACe:ACTive?') != self.traces[letter]:
-                self.res_manag.write(f'TRACe:ACTive {self.traces[letter]}')
-            data_string = 'Trace_'+letter+'.txt'
-            sensitivity = { "3": 'HIGH1', "4": 'HIGH2', "5": 'HIGH3'}
-            sens = sensitivity[self.res_manag.query('SENSe:SENSe?')[0]]
-            resolution = float(self.res_manag.query('SENSe:BANDwidth:RESolution?'))*10**9
-            span_nm = float(self.res_manag.query('SENSE:WAVELENGTH:SPAN?'))*10**9
-            n_points = float(self.res_manag.query('SENSE:SWEEP:POINTS?')) 
-            averiges = self.res_manag.query('SENSe:AVERage:COUNt?').strip()
-            conditions = '#SPAN'+str(span_nm)+sens+'RES'+str(resolution)+'POINTS'+str(n_points)+'AVERIGE'+averiges+'\n'
-            #print(conditions)
-            x_dBm, y_nm = self.Get_Trace_Data(letter)
-            value_list = []
-            for i in range(0,len(x_dBm)):
-                x_y = (f'{x_dBm[i]},{y_nm[i]}\n')
-                value_list.append(x_y)
-            with open(data_string, 'a') as f:
-                f.write(conditions)
-                f.writelines(value_list)
+            c1 = self.conection[0]
+            c2 = True if trace_letter in self.traces.keys() else False
+            c3 = True if comment is None or isinstance(comment, str) else False
+            c4 = True if file_name is None or (isinstance(file_name, str) and ' ' not in file_name) else False
+            c10 = c1 and c2 and c3 and c4
+
+            if c10:
+                if self.res_manag.query('TRACe:ACTive?') != self.traces[trace_letter]:
+                    self.res_manag.write(f'TRACe:ACTive {self.traces[trace_letter]}')
+                if file_name is None:
+                    data_string = 'Trace_'+trace_letter+'.txt'
+                else:
+                    data_string = str(file_name)+'.txt'
+                sensitivity = { "3": 'HIGH1', "4": 'HIGH2', "5": 'HIGH3'}
+                sens = sensitivity[self.res_manag.query('SENSe:SENSe?')[0]]
+                resolution = float(self.res_manag.query('SENSe:BANDwidth:RESolution?'))*10**9
+                span_nm = float(self.res_manag.query('SENSE:WAVELENGTH:SPAN?'))*10**9
+                n_points = float(self.res_manag.query('SENSE:SWEEP:POINTS?')) 
+                averiges = self.res_manag.query('SENSe:AVERage:COUNt?').strip()
+                conditions = '#SPAN'+str(span_nm)+sens+'RES'+str(resolution)+'POINTS'+str(n_points)+'AVERIGE'+averiges+'\n'
+                #print(conditions)
+                x_dBm, y_nm = self.Get_Trace_Data(trace_letter)
+                value_list = []
+                for i in range(0,len(x_dBm)):
+                    x_y = (f'{x_dBm[i]},{y_nm[i]}\n')
+                    value_list.append(x_y)
+                with open(data_string, 'a') as f:
+                    if comment is not None:
+                        f.write('#'+comment)
+                    f.write(conditions)
+                    f.writelines(value_list)
+                print(f'saved trace {trace_letter} as {data_string}')
+            else: 
+                if not c1:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n trace_letter must be in {self.traces.keys()}'
+                if not c3:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n comment must be a string or None'
+                if not c4:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n file_name must be a wite space free string or None'
+                raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
             print(e)

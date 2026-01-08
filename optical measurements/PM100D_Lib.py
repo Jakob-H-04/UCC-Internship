@@ -39,7 +39,9 @@ PM100D.close() # close the resource when it is no longer needed
 class VISA_Iface(object):
 
     def __init__(self, address=None):
-
+        '''
+        Set start parameter and open communication
+        '''
         try:
             self.MOD_NAME_STR = "PM100D_Lib"
             self.FUNC_NAME = ".VISA_Iface()" # use this in exception handling messages
@@ -72,7 +74,11 @@ class VISA_Iface(object):
             print(e)
 
     def Open_Comm(self):
+        '''
+        Open communication with PM100D,
 
+        self address has to be defined
+        '''
         self.FUNC_NAME = ".Open_Comm()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
         
@@ -91,15 +97,22 @@ class VISA_Iface(object):
             print(e)
 
     def Find_PM100D(self):
-
+        '''
+        Lists all VISA devices that are available queryes the *IDN? and sets the address if it finds 'P0030380' 
+        '''
         self.FUNC_NAME = ".Find_PM100D()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
         
         try: 
             rm = pyvisa.ResourceManager()
             addresses = rm.list_resources()
+            #print(addresses)
             if len(addresses) > 0:
-                self.address = addresses[0]
+                for address in addresses:
+                    if 'P0030380' in address:
+                        self.address = address
+                        print('found PM100D as ' + address)
+                        break
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no visa device found'
                 raise Exception
@@ -108,7 +121,9 @@ class VISA_Iface(object):
             print(e)
 
     def IdentyPM100D(self):
-        
+        '''
+        Querys the *IDN? string and prints the answer
+        '''
         self.FUNC_NAME = ".IdentyPM100D()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -124,7 +139,9 @@ class VISA_Iface(object):
 
 
     def Close(self):
-
+        '''
+        Closes the communication with the PM100D
+        '''
         self.FUNC_NAME = ".Close()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -141,7 +158,11 @@ class VISA_Iface(object):
             print(e)
 
     def Set_Read_Wavelength(self, wavelength_nm):
+        '''
+        Sets the read wavelength to the given value if it's not allready there,
 
+        wavelength  must be given in nm and must be between 800 and 1700
+        '''
         self.FUNC_NAME = ".Set_Read_Wavelength()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
         
@@ -161,14 +182,19 @@ class VISA_Iface(object):
                 if not c1:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to PM100D'
                 if not c2:
-                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n wavelength must be in the range of 800-1700 nm'
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n wavelength must be in the range of {self.Read_Wavelength_min}-{self.Read_Wavelength_max} nm'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
             print(e)
 
     def Read_Power(self, unit='dBm', wavelength_nm=None):
+        '''
+        Reads power at the before set or given wavelength and then calculates the result to the given unit,
 
+        valid units are 'W', 'mW' and 'dBm'
+        wavelength  must be given in nm and must be between 800 and 1700
+        '''
         self.FUNC_NAME = ".Read_Power()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -197,8 +223,49 @@ class VISA_Iface(object):
             print(self.ERR_STATEMENT)
             print(e)
 
-    def Read_MultiPower(self, unit='dBm', no_reads=11, wavelength_nm=None):
+    def Read_Double_Power(self, unit='dBm', wavelength_nm=None):
+        '''
+        Reads power at the before set or given wavelength, doubles it and then calculates the result to the given unit,
 
+        valid units are 'W', 'mW' and 'dBm'
+        wavelength  must be given in nm and must be between 800 and 1700
+        '''
+        self.FUNC_NAME = ".Read_Double_Power()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
+
+        try:
+            c1 = self.conection[0]
+            c2 = True if unit in self.Units else False
+            c3 = True if wavelength_nm == None or (wavelength_nm <= self.Read_Wavelength_max and wavelength_nm >= self.Read_Wavelength_min) else False
+            c10 = c1 and c2 and c3
+
+            if c10:
+                if isinstance(wavelength_nm, float or int):
+                    self.Set_Read_Wavelength(wavelength_nm)
+                result = float(self.res_manag.query('MEAS?'))*2
+                results = [result, result*1000, 10 * math.log10(result) + 30]
+                time.sleep(self.read_sleep)
+                return results[self.Units[unit]]
+            else:
+                if not c1:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to PM100D'
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\n unit must be in {self.Units.keys()}'
+                if not c3:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n wavelength must be None or a number between 800 and 1700'
+                raise Exception
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+    def Read_MultiPower(self, unit='dBm', no_reads=11, wavelength_nm=None):
+        '''
+        Reads the power multiple times and returns all results in the given unit,
+        
+        valid units are 'W', 'mW' and 'dBm'
+        wavelength  must be given in nm and must be between 800 and 1700
+        no_reads must be bigger then 2 and smaller then 500
+        '''
         self.FUNC_NAME = ".Read_MultiPower()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -213,7 +280,7 @@ class VISA_Iface(object):
                 if isinstance(wavelength_nm, int):
                     self.Set_Read_Wavelength(wavelength_nm)
                 results = np.array([])
-                for i in range(1,no_reads+1,1):
+                for i in range(1,no_reads+1):
                     results = np.append(results, self.Read_Power(unit))
                 return results
             else:
@@ -231,7 +298,13 @@ class VISA_Iface(object):
             print(e)
 
     def Read_AveragePower(self, unit='dBm', no_reads=11, wavelength_nm=None):
-        
+        '''
+        Reads the power multiple times and returns the average in the given unit,
+         
+        valid units are 'W', 'mW' and 'dBm'
+        wavelength  must be given in nm and must be between 800 and 1700
+        no_reads must be bigger then 2 and smaller then 500
+        '''
         self.FUNC_NAME = ".Read_AveragePower()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -267,7 +340,10 @@ class VISA_Iface(object):
 
 
     def Powermeter_Mode(self):
-
+        '''
+        Holdes the communication open while waiting for instructions,
+        
+        it's a textbased interface'''
         self.FUNC_NAME = ".Powermeter_Mode()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
@@ -308,7 +384,9 @@ class VISA_Iface(object):
 
 
     def Powermeter_Promt(self):
-
+        '''
+        This creates the main promt 
+        '''
         start = '\nOptions for PM100D Powermeter Mode:\n'
         message = '\nInput Value to Indicate Option You Require: '
         newline = '\n'

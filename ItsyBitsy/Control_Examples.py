@@ -33,7 +33,7 @@ def Simple_Open_Close():
 
     try:
         # instantiate an object that interfaces with the IBM4
-        the_dev = IBM_LIb.Ser_Iface() # find the first connected IBM4, open in DC mode by default
+        the_dev = IBM4_Lib.Ser_Iface() # find the first connected IBM4, open in DC mode by default
         
         #the_dev = IBM4_Lib.Ser_Iface(read_mode = 'DC') # find the first connected IBM4, open in DC mode
         

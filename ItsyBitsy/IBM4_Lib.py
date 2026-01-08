@@ -255,7 +255,7 @@ class Ser_Iface(object):
         except Exception as e:
             print(self.ERR_STATEMENT)
             print(e)
-            
+          
     def IdentifyIBM4(self):
         
         """
