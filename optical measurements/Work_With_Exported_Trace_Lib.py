@@ -217,7 +217,7 @@ class txt_File(object):
             print(self.ERR_STATEMENT)
             print(e)
 
-    def Get_Peak_Widths(x_data, y_data, peaks, properties, drop):
+    def Get_Peak_Widths(self, x_data, y_data, peaks, properties, drop):
         """
         Compute peak widths at a fixed vertical drop below each peak.
 
@@ -256,6 +256,9 @@ class txt_File(object):
     
     def Collect_Caracterisation_Data(self, folder_path):
         '''
+        !!! works only for measurements after the 7th of January 2026 !!!
+        '''
+        '''
         This funktion goes to the folder_path and surches for the trace data files reads out the data and folder names before and generates a text file 
         in the format of:
         #OSA settings
@@ -269,14 +272,73 @@ class txt_File(object):
         self.FUNC_NAME = ".Collect_Caracterisation_Data()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
+        discription = '#I_las_mA; Actuator_0_V; Actuator_1_V; Actuator_2_V; Actuator_3_V; Actuator_4_V; Actuator_5_V; peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; SMSR    ; OSNR\n'
+        value_list = []
         try:
             os.chdir(folder_path)
-            folders = os.listdir()
-            print(folders)
+            folders_I = os.listdir()
+            print(folders_I)
             '''
             Go throught the folder and axtract I_las, voltige of the active and other inputs then read peaks and rest and write them in a new txt file in the folder_path folder
             '''
-        
+            for folder_I in folders_I:
+                if folder_I.startswith('Lasercurr_'):
+                    I_las_mA = folder_I.strip('Lasercurr_mA')
+                    #print(I_las_mA)
+                    os.chdir(folder_I)
+                    folders_Activ_Trace = os.listdir()
+                    #print(folders_Activ_Trace)
+                    for folder_Activ_Trace in folders_Activ_Trace:
+                        if folder_Activ_Trace.startswith('Activ_Actuator_'):
+                            Activ_Actuator = folder_Activ_Trace.strip('Activ_Actuator_')
+                            #print(Activ_Actuator)
+                            os.chdir(folder_Activ_Trace)
+                            folders_Passiv_V = os.listdir()
+                            #print(folders_Passiv_V)
+                            for folder_Passiv_V in folders_Passiv_V:
+                                if folder_Passiv_V.startswith('Rest_Actuators_'):
+                                    Rest_Voltage = folder_Passiv_V.strip('Rest_Actuators_V')
+                                    #print(Rest_Voltage)
+                                    os.chdir(folder_Passiv_V)
+                                    files_Activ_V = os.listdir()
+                                    #print(folders_Activ_V)
+                                    for file_Activ_V in files_Activ_V:
+                                        if file_Activ_V.startswith('Activ_Actuator_') and file_Activ_V.endswith('.txt'):
+                                            Activ_Voltage = file_Activ_V.strip('Activ_Actuator_V.txt')
+                                            #print(Activ_Voltage)
+                                            Actuator_values = [0, 0, 0, 0, 0, 0]
+                                            for i in range(0, len(Actuator_values)):
+                                                Actuator_values[i] += float(Rest_Voltage)
+                                            Actuator_values[int(Activ_Actuator)] = float(Activ_Voltage)
+                                            first_part_values = f'{I_las_mA}; {Actuator_values[0]}; {Actuator_values[1]}; {Actuator_values[2]}; {Actuator_values[3]}; {Actuator_values[4]}; {Actuator_values[5]}'
+                                            #print(first_part_values)
+                                            with open(file_Activ_V, 'r') as f:
+                                                next(f)
+                                                second_line = next(f)
+                                                second_part_values = second_line.strip(' #v\n')
+                                            values = first_part_values+'; '+second_part_values+'\n'
+                                            #print(values)
+                                            value_list.append(values)
+                                        else:
+                                            pass
+                                    os.chdir('..')
+                                else:
+                                    pass
+                            os.chdir('..')
+                        else:
+                            pass
+                    os.chdir('..')
+                else:
+                    pass
+            #print(value_list)
+            with open('Settings.txt', 'r') as s:
+                Settings = s.read()
+            Settings += '\n'
+            with open('Summarised_Data.txt', 'w') as d:
+                d.write(Settings)
+                d.write(discription)
+                d.writelines(value_list)
+
         except Exception as e:
             print(self.ERR_STATEMENT)
             print(e)

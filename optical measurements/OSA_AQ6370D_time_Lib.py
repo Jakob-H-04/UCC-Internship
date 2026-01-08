@@ -188,6 +188,7 @@ class VISA_Iface(object):
                 self.Set_Sensitivity_by_string('HIGH1')
                 self.Set_Wavelength_Span(20)
                 self.Set_Sampling_Point(1001)
+                self.res_manag.timeout = 120000
 
 
             else:
@@ -209,6 +210,24 @@ class VISA_Iface(object):
             if self.conection[0]:
                 identity = self.res_manag.query('*IDN?')
                 print('Identity of OSA_AQ6370D is: '+identity)
+            else:
+                self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+
+    def Identify(self):
+        '''
+        Qeries and returns the *IDN? comand
+        '''
+        self.FUNC_NAME = ".Identify()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
+
+        try:
+            if self.conection[0]:
+                identity = self.res_manag.query('*IDN?')
+                return identity
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
         except Exception as e:
@@ -816,7 +835,7 @@ class VISA_Iface(object):
                     value_list.append(x_y)
                 with open(path, 'w') as f:
                     if comment is not None:
-                        f.write('#'+comment+'\n')
+                        f.write(comment+'\n')
                     f.writelines(value_list)
                 print(f'saved trace {trace_letter} as {data_string}')
             else: 
@@ -902,7 +921,7 @@ class VISA_Iface(object):
             print(e)
 
 
-    def Export_OSA_Settings(self):
+    def Export_OSA_Settings(self, comment=None):
         '''
         gets the settings of the OSA and saves them in a .txt file
         '''
@@ -911,9 +930,11 @@ class VISA_Iface(object):
 
         try:
             c1 = self.conection[0]
+            c2 = True if comment==None or isinstance(comment, str) else False
+            c10 = c1 and c2
 
-            if c1:
-                file_name = 'OSA_Settings.txt'
+            if c10:
+                file_name = 'Settings.txt'
                 sensitivity = { "3": 'HIGH1', "4": 'HIGH2', "5": 'HIGH3'}
                 sens = sensitivity[self.res_manag.query('SENSe:SENSe?')[0]]
                 resolution = float(self.res_manag.query('SENSe:BANDwidth:RESolution?'))*10**9
@@ -921,16 +942,22 @@ class VISA_Iface(object):
                 span_nm = float(self.res_manag.query('SENSE:WAVELENGTH:SPAN?'))*10**9
                 n_points = float(self.res_manag.query('SENSE:SWEEP:POINTS?')) 
                 averiges = self.res_manag.query('SENSe:AVERage:COUNt?').strip()
+                identity = self.Identify()
                 with open(file_name, 'w') as f:
-                    f.write('OSA Settings:\n\n')
-                    f.write(f'Sensitivity: {sens}\n')
-                    f.write(f'Resolution: {resolution}nm\n')
-                    f.write(f'Wavelength center: {center_wavelength}nm\n')
-                    f.write(f'Span: {span_nm}nm\n')
-                    f.write(f'Sampling points: {n_points}\n')
-                    f.write(f'Averiges: {averiges}\n')
+                    f.write(f'#Settings of OSA "'+str(identity).strip()+'":\n#\n')
+                    f.write(f'#Sensitivity: {sens}\n')
+                    f.write(f'#Resolution: {resolution}nm\n')
+                    f.write(f'#Wavelength center: {center_wavelength}nm\n')
+                    f.write(f'#Span: {span_nm}nm\n')
+                    f.write(f'#Sampling points: {n_points}\n')
+                    f.write(f'#Averiges: {averiges}\n')
+                    if comment!=None:
+                        f.write(comment)
             else:
-                self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+                if not c1:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
+                if not c2:
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\n comment has to be None or a string'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
@@ -997,7 +1024,7 @@ class VISA_Iface(object):
 
             if c1:
                 response = self.res_manag.query('CALCulate:CATegory SMSR;:CALC:IMM;:CALC:DATA?')
-                print(response)
+                #print(response)
                 return response
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'
@@ -1019,7 +1046,7 @@ class VISA_Iface(object):
 
             if c1:
                 response = self.res_manag.query('CALCulate:CATegory WDM;:CALC:IMM;:CALC:DATA?')
-                print(response)
+                #print(response)
                 return response
             else:
                 self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to OSA_AQ6370D'

@@ -138,6 +138,24 @@ class VISA_Iface(object):
             print(e)
 
 
+    def Identify(self):
+        '''
+        Querys the *IDN? string and returns the answer
+        '''
+        self.FUNC_NAME = ".Identify()" # use this in exception handling messages
+        self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
+
+        try:
+            if self.conection[0]:
+                identity = self.res_manag.query('*IDN?')
+                return identity
+            else:
+                self.ERR_STATEMENT = self.ERR_STATEMENT + '\n no conection to PM100D'
+        except Exception as e:
+            print(self.ERR_STATEMENT)
+            print(e)
+
+
     def Close(self):
         '''
         Closes the communication with the PM100D
@@ -243,8 +261,8 @@ class VISA_Iface(object):
                 if isinstance(wavelength_nm, float or int):
                     self.Set_Read_Wavelength(wavelength_nm)
                 result = float(self.res_manag.query('MEAS?'))*2
-                results = [result, result*1000, 10 * math.log10(result) + 30]
                 time.sleep(self.read_sleep)
+                results = [result, result*1000, 10 * math.log10(result) + 30]
                 return results[self.Units[unit]]
             else:
                 if not c1:

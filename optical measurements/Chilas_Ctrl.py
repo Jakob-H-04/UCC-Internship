@@ -173,7 +173,7 @@ def Work_with_export_Hacking():
     ERR_STATEMENT = "Error: " + MOD_NAME_STR + FUNC_NAME
     
     wwt = Work_With_Exported_Trace_Lib.txt_File()
-    folder_path = 'C:\\Users\\ja_he\\OneDrive - Hochschule Coburg\\Praxissemester-Jakobs_Laptop\\UCC-Internship\\optical measurements\\Chilas_Sweep_Data\\Chilas_TLS_05.12.2025_15.00'
+    folder_path = 'C:\\Users\\ja_he\\OneDrive - Hochschule Coburg\\Praxissemester-Jakobs_Laptop\\UCC-Internship\\Chilas_Sweep_Data\\Chilas_TLS_08.01.2026_11.24'
     wwt.Collect_Caracterisation_Data(folder_path=folder_path)
 
 
@@ -186,7 +186,7 @@ def name_first_subdir():
 
 def main():
     pass
-
+#'''
 if __name__ == '__main__':
     main()
 
@@ -199,4 +199,5 @@ if __name__ == '__main__':
     #Chilas_Class_Hacking()
 
     Work_with_export_Hacking()
+#'''
 

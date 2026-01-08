@@ -24,9 +24,9 @@ wwt = Work_With_Exported_Trace_Lib.txt_File()
 
 #'''
 #Chilas_Sweep_Data_Address = 'C:/Users/ja_he/OneDrive - Hochschule Coburg/Praxissemester-Jakobs_Laptop/UCC-Internship/optical measurements/Chilas_Sweep_Data'
-
+read_wavelength = 1550
 write_sleep = 0.5
-used_directory = 'optical measurements\\Chilas_Sweep_Data\\'        #used directory to save the data, has to exist before the code is runned
+used_directory = 'Chilas_Sweep_Data\\'        #used directory to save the data, has to exist before the code is runned
 first_subdir = name_first_subdir()                                  #directory for one full sweep, is unique because the date and time are imported
 
 os.chdir(used_directory)
@@ -34,11 +34,17 @@ os.chdir(used_directory)
 os.mkdir(first_subdir)
 os.chdir(first_subdir)
 #print(os.getcwd())
+PM.Set_Read_Wavelength(read_wavelength)
 OSA.Set_Wavelength_Span(20)
 time.sleep(write_sleep)
-OSA.Export_OSA_Settings()   #Don't change OSA settings after that comand!!!
 
-for c in range(50,TLS.max_lasercurr,50):
+laser_str = str(TLS.IdentifyChilas())
+PM_and_Chilas_info = f'#\n#Powermeter: "'+PM.Identify()+f'"\n#Readwavelength: {read_wavelength}\n#\n#Laser: "'+laser_str+'"\n#'
+OSA.Export_OSA_Settings(comment=PM_and_Chilas_info)   #Don't change OSA settings after that comand!!!
+
+start_time = time.time()
+
+for c in range(50,TLS.max_lasercurr,50):                               #TLS.max_lasercurr is 250
     TLS.SetLasCurrLev(c)
     time.sleep(write_sleep)
     sec_subdir = f'Lasercurr_{c}mA\\'
@@ -48,25 +54,43 @@ for c in range(50,TLS.max_lasercurr,50):
         third_subdir = f'Activ_Actuator_{a}\\'
         os.mkdir(third_subdir)
         os.chdir(third_subdir)
-        for rv in range(0, TLS.max_actuatorvoltage,4):
+        for rv in range(0, TLS.max_actuatorvoltage,5):                 #TLS.max_actuatorvoltage is 16
             TLS.Set_All_Actuators_without_This(a, rv)
             time.sleep(write_sleep)
-            for av in range(0, TLS.max_actuatorvoltage, 3):
+            fourth_subdir = f'Rest_Actuators_{rv}V\\'
+            os.mkdir(fourth_subdir)
+            os.chdir(fourth_subdir)
+            for av in range(0, TLS.max_actuatorvoltage, 3):             #TLS.max_actuatorvoltage is 16
                 TLS.SetActuatorVoltage(a, av)
                 time.sleep(write_sleep)
-                filename = f'rest_actuators_{rv}V_activ_actuator_{av}.txt'
+                filename = f'Activ_Actuator_{av}V.txt'
                 OSA.Sweep()
                 x, y = OSA.Get_Double_Trace_Data()
                 peaks, properties = OSA.Get_Peaks(x, y)
-                SMSR_str = OSA.Get_SMSR()
-                OSNR_str = OSA.Get_OSNR()
-                widths, left, right = wwt.Get_Peak_Widths(x, y, peaks, properties,3)
-                commend = f'c peaks  ; peak_widhs   ; SMSR    ; OSNR  \n# {peaks}; {widths}; '+SMSR_str+'; '+OSNR_str
+                widths, left, right = wwt.Get_Peak_Widths(x, y, peaks, properties, 3)               #x, y, peaks, properties, 3
+                if len(peaks)!= 0:
+                    peak_powers = []
+                    for i in peaks:
+                        peak_powers.append(x[i])
+                    peak_power = max(peak_powers)
+                    position = peak_powers.index(peak_power)
+                    peak_wavelength = x[peaks[position]]
+                    number_peaks = len(peaks)
+                    SMSR_str = OSA.Get_SMSR()
+                    OSNR_str = OSA.Get_OSNR()
+                    PM_peak_power = PM.Read_Double_Power()
+                    commend = f'#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; SMSR    ; OSNR  \n#v {PM_peak_power}; {peak_wavelength}; {widths[position]}; {number_peaks}; '+SMSR_str.strip()+'; '+OSNR_str.strip()
+                else:
+                    commend = '#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; SMSR    ; OSNR  \n#v -500'
+
                 OSA.Export_Doubled_Trace_File(file_name=filename, comment=commend, folder_address=None)
+                position = 0
+            os.chdir('..')
         os.chdir('..')
     os.chdir('..')
 
-
+sweeptime = time.time()-start_time
+print(f'Sweep lasted {sweeptime/60}min')
 
 #'''
 #plot = Plot_Exported_Trace.Plot_Export_Trace()
