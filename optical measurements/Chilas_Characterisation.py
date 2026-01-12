@@ -16,91 +16,124 @@ def name_first_subdir():
     now = datetime.now()
     return f'Chilas_TLS_{now:%d.%m.%Y_%H.%M}\\'
 
-OSA = OSA_AQ6370D_time_Lib.VISA_Iface()
-TLS = Chilas_Lib.Chilas_Iface()
-PM = PM100D_Lib.VISA_Iface()
-wwt = Work_With_Exported_Trace_Lib.txt_File()
+
+laser_curr_start = 50           #Start laser current in mA must be in [0, 250]                      max laser current is 250mA
+laser_curr_step = 50            #Laser current stepsize in mA must be bigger than 0 
+
+rest_actuator_volt_start = 0    #Rest actuator voltage start in V must be in [0, 16]                max actuator voltage is 16V
+rest_actuator_volt_step = 3     #Rest actuator voltage stepsize in V must be bigger than 0
+
+activ_actuator_volt_start = 0   #Activ actuator voltage start in V must be in [1, 16]               max actuator voltage is 16V
+activ_actuator_volt_step = 1    #Activ actuator voltage stepsize in V must be bigger than o
+
+FUNC_NAME = ".Chilas_Characterisation()" # use this in exception handling messages
+ERR_STATEMENT = "Error: " + FUNC_NAME
+try:
+    c1 = True if laser_curr_start>=0 and laser_curr_start<=250 else False
+
+    c10 = c1
+
+    if c10:
+        OSA = OSA_AQ6370D_time_Lib.VISA_Iface()
+        TLS = Chilas_Lib.Chilas_Iface()
+        PM = PM100D_Lib.VISA_Iface()
+        wwt = Work_With_Exported_Trace_Lib.txt_File()
 
 
-#'''
-#Chilas_Sweep_Data_Address = 'C:/Users/ja_he/OneDrive - Hochschule Coburg/Praxissemester-Jakobs_Laptop/UCC-Internship/optical measurements/Chilas_Sweep_Data'
-read_wavelength = 1550
-write_sleep = 0.5
-used_directory = 'Chilas_Sweep_Data\\'        #used directory to save the data, has to exist before the code is runned
-first_subdir = name_first_subdir()                                  #directory for one full sweep, is unique because the date and time are imported
+        #'''
+        #Chilas_Sweep_Data_Address = 'C:/Users/ja_he/OneDrive - Hochschule Coburg/Praxissemester-Jakobs_Laptop/UCC-Internship/optical measurements/Chilas_Sweep_Data'
+        read_wavelength = 1550
+        write_sleep = 0.5
+        used_directory = 'Chilas_Sweep_Data\\'        #used directory to save the data, has to exist before the code is runned
+        first_subdir = name_first_subdir()                                  #directory for one full sweep, is unique because the date and time are imported
 
-os.chdir(used_directory)
+        c = laser_curr_start
+        rv = rest_actuator_volt_start
+        av = activ_actuator_volt_start
 
-os.mkdir(first_subdir)
-os.chdir(first_subdir)
-#print(os.getcwd())
-PM.Set_Read_Wavelength(read_wavelength)
-OSA.Set_Wavelength_Span(20)
-time.sleep(write_sleep)
+        os.chdir(used_directory)
 
-laser_str = str(TLS.IdentifyChilas())
-PM_and_Chilas_info = f'#\n#Powermeter: "'+PM.Identify()+f'"\n#Readwavelength: {read_wavelength}\n#\n#Laser: "'+laser_str+'"\n#'
-OSA.Export_OSA_Settings(comment=PM_and_Chilas_info)   #Don't change OSA settings after that comand!!!
+        os.mkdir(first_subdir)
+        os.chdir(first_subdir)
+        #print(os.getcwd())
+        PM.Set_Read_Wavelength(read_wavelength)
+        OSA.Set_Wavelength_Span(20)
+        time.sleep(write_sleep)
 
-start_time = time.time()
+        laser_str = str(TLS.IdentifyChilas())
+        PM_and_Chilas_info = f'#\n#Powermeter: "'+PM.Identify()+f'"\n#Readwavelength: {read_wavelength}\n#\n#Laser: "'+laser_str.strip()+'"\n#'
+        OSA.Export_OSA_Settings(comment=PM_and_Chilas_info)   #Don't change OSA settings after that comand!!!
 
-for c in range(50,TLS.max_lasercurr,50):                               #TLS.max_lasercurr is 250
-    TLS.SetLasCurrLev(c)
-    time.sleep(write_sleep)
-    sec_subdir = f'Lasercurr_{c}mA\\'
-    os.mkdir(sec_subdir)
-    os.chdir(sec_subdir)
-    for a in TLS.actuator_numbers:
-        third_subdir = f'Activ_Actuator_{a}\\'
-        os.mkdir(third_subdir)
-        os.chdir(third_subdir)
-        for rv in range(0, TLS.max_actuatorvoltage,5):                 #TLS.max_actuatorvoltage is 16
-            TLS.Set_All_Actuators_without_This(a, rv)
+        start_time = time.time()
+
+        while c <= TLS.max_lasercurr:                               #TLS.max_lasercurr is 250
+            TLS.SetLasCurrLev(c)
             time.sleep(write_sleep)
-            fourth_subdir = f'Rest_Actuators_{rv}V\\'
-            os.mkdir(fourth_subdir)
-            os.chdir(fourth_subdir)
-            for av in range(0, TLS.max_actuatorvoltage, 3):             #TLS.max_actuatorvoltage is 16
-                TLS.SetActuatorVoltage(a, av)
-                time.sleep(write_sleep)
-                filename = f'Activ_Actuator_{av}V.txt'
-                OSA.Sweep()
-                x, y = OSA.Get_Double_Trace_Data()
-                peaks, properties = OSA.Get_Peaks(x, y)
-                widths, left, right = wwt.Get_Peak_Widths(x, y, peaks, properties, 3)               #x, y, peaks, properties, 3
-                if len(peaks)!= 0:
-                    peak_powers = []
-                    for i in peaks:
-                        peak_powers.append(x[i])
-                    peak_power = max(peak_powers)
-                    position = peak_powers.index(peak_power)
-                    peak_wavelength = x[peaks[position]]
-                    number_peaks = len(peaks)
-                    SMSR_str = OSA.Get_SMSR()
-                    OSNR_str = OSA.Get_OSNR()
-                    PM_peak_power = PM.Read_Double_Power()
-                    commend = f'#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; SMSR    ; OSNR  \n#v {PM_peak_power}; {peak_wavelength}; {widths[position]}; {number_peaks}; '+SMSR_str.strip()+'; '+OSNR_str.strip()
-                else:
-                    commend = '#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; SMSR    ; OSNR  \n#v -500'
+            sec_subdir = f'Lasercurr_{c}mA\\'
+            os.mkdir(sec_subdir)
+            os.chdir(sec_subdir)
+            for a in TLS.actuator_numbers:
+                third_subdir = f'Activ_Actuator_{a}\\'
+                os.mkdir(third_subdir)
+                os.chdir(third_subdir)
+                while rv <= TLS.max_actuatorvoltage:                 #TLS.max_actuatorvoltage is 16
+                    TLS.Set_All_Actuators_without_This(a, rv)
+                    time.sleep(write_sleep)
+                    fourth_subdir = f'Rest_Actuators_{rv}V\\'
+                    os.mkdir(fourth_subdir)
+                    os.chdir(fourth_subdir)
+                    while av <= TLS.max_actuatorvoltage:             #TLS.max_actuatorvoltage is 16
+                        TLS.SetActuatorVoltage(a, av)
+                        time.sleep(write_sleep)
+                        filename = f'Activ_Actuator_{av}V.txt'
+                        OSA.Sweep()
+                        x, y = OSA.Get_Double_Trace_Data()
+                        peaks, properties = OSA.Get_Peaks(x, y)
+                        widths, left, right = wwt.Get_Peak_Widths(x, y, peaks, properties, 3)               #x, y, peaks, properties, 3
+                        if len(peaks)!= 0:
+                            peak_powers = []
+                            for i in peaks:
+                                peak_powers.append(x[i])
+                            peak_power = max(peak_powers)
+                            position = peak_powers.index(peak_power)
+                            peak_wavelength = x[peaks[position]]
+                            number_peaks = len(peaks)
+                            SMSR_str = OSA.Get_SMSR()
+                            OSNR_str = OSA.Get_OSNR()
+                            PM_power = PM.Read_Double_Power()
+                            commend = f'#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; total_power ; SMSR    ; OSNR  \n#v {peak_power}; {peak_wavelength}; {widths[position]}; {number_peaks}; {PM_power}; '+SMSR_str.strip()+'; '+OSNR_str.strip()
+                        else:
+                            commend = '#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; total_power ; SMSR    ; OSNR  \n#v -500'
 
-                OSA.Export_Doubled_Trace_File(file_name=filename, comment=commend, folder_address=None)
-                position = 0
+                        OSA.Export_Doubled_Trace_File(file_name=filename, comment=commend, folder_address=None)
+                        av += activ_actuator_volt_step
+                    rv += rest_actuator_volt_step
+                    av = activ_actuator_volt_start
+                    os.chdir('..')
+                rv = rest_actuator_volt_start
+                os.chdir('..')
+            c += laser_curr_step
             os.chdir('..')
-        os.chdir('..')
-    os.chdir('..')
 
-sweeptime = time.time()-start_time
-print(f'Sweep lasted {sweeptime/60}min')
+        sweeptime = time.time()-start_time
+        print(f'Sweep lasted {sweeptime/60}min')
 
-#'''
-#plot = Plot_Exported_Trace.Plot_Export_Trace()
-#plot.Plot_Exported_Trace(file_name='all_actuators_on_value_0')
+        #'''
+        #plot = Plot_Exported_Trace.Plot_Export_Trace()
+        #plot.Plot_Exported_Trace(file_name='all_actuators_on_value_0')
 
-#OSA.Plot_Trace()
+        #OSA.Plot_Trace()
 
-OSA.Close()
-TLS.Close()
-
+        OSA.Close()
+        TLS.Close()
+    else:
+        if not c1:
+            ERR_STATEMENT += '\nlaser_curr_start must be in [0, 250]'
+        
+        raise Exception
+except Exception as e:
+    print(ERR_STATEMENT)
+    print(e)
 
 
 

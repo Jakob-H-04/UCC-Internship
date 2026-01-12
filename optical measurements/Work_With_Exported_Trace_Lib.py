@@ -254,7 +254,7 @@ class txt_File(object):
         valid_peaks = np.array(valid_peaks)
         return widths_x, left_x, right_x
     
-    def Collect_Caracterisation_Data(self, folder_path):
+    def Collect_Characterisation_Data(self, folder_path):
         '''
         !!! works only for measurements after the 7th of January 2026 !!!
         '''
@@ -269,10 +269,10 @@ class txt_File(object):
         :param folder_path: Has to be the path to a folder that is created by the Chilas_Characterisation file and looks like 'Chilas_TLS_DD.MM.YYYY_HH.mm'
         '''
 
-        self.FUNC_NAME = ".Collect_Caracterisation_Data()" # use this in exception handling messages
+        self.FUNC_NAME = ".Collect_Characterisation_Data()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
-        discription = '#I_las_mA; Actuator_0_V; Actuator_1_V; Actuator_2_V; Actuator_3_V; Actuator_4_V; Actuator_5_V; peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; SMSR    ; OSNR\n'
+        discription = '#I_las_mA; Actuator_0_V; Actuator_1_V; Actuator_2_V; Actuator_3_V; Actuator_4_V; Actuator_5_V; peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; total_power ; SMSR    ; OSNR\n'
         value_list = []
         try:
             os.chdir(folder_path)

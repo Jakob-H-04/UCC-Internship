@@ -343,7 +343,7 @@ class Chilas_Iface(object):
 
         try:
             c1 = self.instr_obj.is_open
-            c2 = True if 0 <= laser_current_mA < self.max_lasercurr else False
+            c2 = True if 0 <= laser_current_mA <= self.max_lasercurr else False
             c10 = c1 and c2
 
             if c10:
@@ -354,7 +354,7 @@ class Chilas_Iface(object):
                 if not c1:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + '\nno conection to Chilas TLS'
                 if not c2:
-                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\nlaser current must be a float in [0,...,250[ mA'
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + '\nlaser current must be a number in [0,...,250] mA'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
@@ -372,7 +372,7 @@ class Chilas_Iface(object):
         try:
             c1 = self.instr_obj.is_open
             c2 = True if actuator_number in self.actuator_numbers else False 
-            c3 = True if 0 <= actuator_voltage < self.max_actuatorvoltage else False
+            c3 = True if 0 <= actuator_voltage <= self.max_actuatorvoltage else False
             c10 = c1 and c2 and c3
 
             if c10:
@@ -386,7 +386,7 @@ class Chilas_Iface(object):
                 if not c2:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + f'\nactuator number must be in {self.actuator_numbers}'
                 if not c3:
-                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\nactuator voltage must be a float in [0,...,{self.max_actuatorvoltage}['
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\nactuator voltage must be a float in [0,...,{self.max_actuatorvoltage}]'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
@@ -402,7 +402,7 @@ class Chilas_Iface(object):
         try:
             c1 = self.instr_obj.is_open
             c2 = True if skipped_actuator in self.actuator_numbers else False 
-            c3 = True if 0 <= voltage < self.max_actuatorvoltage else False
+            c3 = True if 0 <= voltage <= self.max_actuatorvoltage else False
             c10 = c1 and c2 and c3
 
             if c10:
@@ -419,7 +419,7 @@ class Chilas_Iface(object):
                 if not c2:
                     self.ERR_STATEMENT = self.ERR_STATEMENT + f'\nskipped actuator must be in {self.actuator_numbers}'
                 if not c3:
-                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\nvoltage must be a float in [0,...,{self.max_actuatorvoltage}['
+                    self.ERR_STATEMENT = self.ERR_STATEMENT + f'\nvoltage must be a float in [0,...,{self.max_actuatorvoltage}]'
                 raise Exception
         except Exception as e:
             print(self.ERR_STATEMENT)
