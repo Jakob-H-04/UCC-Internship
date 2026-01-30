@@ -18,10 +18,10 @@ def name_first_subdir():
 
 
 laser_curr_start = 50           #Start laser current in mA must be in [0, 250]                      max laser current is 250mA
-laser_curr_step = 50            #Laser current stepsize in mA must be bigger than 0 
+laser_curr_step = 50           #Laser current stepsize in mA must be bigger than 0 
 
 rest_actuator_volt_start = 0    #Rest actuator voltage start in V must be in [0, 16]                max actuator voltage is 16V
-rest_actuator_volt_step = 3     #Rest actuator voltage stepsize in V must be bigger than 0
+rest_actuator_volt_step = 1     #Rest actuator voltage stepsize in V must be bigger than 0
 
 activ_actuator_volt_start = 0   #Activ actuator voltage start in V must be in [1, 16]               max actuator voltage is 16V
 activ_actuator_volt_step = 1    #Activ actuator voltage stepsize in V must be bigger than o
@@ -44,7 +44,7 @@ try:
         #Chilas_Sweep_Data_Address = 'C:/Users/ja_he/OneDrive - Hochschule Coburg/Praxissemester-Jakobs_Laptop/UCC-Internship/optical measurements/Chilas_Sweep_Data'
         read_wavelength = 1550
         write_sleep = 0.5
-        used_directory = 'Chilas_Sweep_Data\\'        #used directory to save the data, has to exist before the code is runned
+        used_directory = 'Chilas_Sweep_Data\\'                              #used directory to save the data, has to exist before the code is runned
         first_subdir = name_first_subdir()                                  #directory for one full sweep, is unique because the date and time are imported
 
         c = laser_curr_start
@@ -61,7 +61,7 @@ try:
         time.sleep(write_sleep)
 
         laser_str = str(TLS.IdentifyChilas())
-        PM_and_Chilas_info = f'#\n#Powermeter: "'+PM.Identify()+f'"\n#Readwavelength: {read_wavelength}\n#\n#Laser: "'+laser_str.strip()+'"\n#'
+        PM_and_Chilas_info = '#\n#Powermeter: '+PM.Identify()+f'\n#Readwavelength: {read_wavelength}\n#\n#Laser: '+laser_str.strip()+'#'
         OSA.Export_OSA_Settings(comment=PM_and_Chilas_info)   #Don't change OSA settings after that comand!!!
 
         start_time = time.time()
@@ -90,20 +90,21 @@ try:
                         x, y = OSA.Get_Double_Trace_Data()
                         peaks, properties = OSA.Get_Peaks(x, y)
                         widths, left, right = wwt.Get_Peak_Widths(x, y, peaks, properties, 3)               #x, y, peaks, properties, 3
+                        PM_power = PM.Read_Double_Power()
                         if len(peaks)!= 0:
                             peak_powers = []
                             for i in peaks:
-                                peak_powers.append(x[i])
+                                peak_powers.append(y[i])
                             peak_power = max(peak_powers)
                             position = peak_powers.index(peak_power)
                             peak_wavelength = x[peaks[position]]
                             number_peaks = len(peaks)
                             SMSR_str = OSA.Get_SMSR()
                             OSNR_str = OSA.Get_OSNR()
-                            PM_power = PM.Read_Double_Power()
-                            commend = f'#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; total_power ; SMSR    ; OSNR  \n#v {peak_power}; {peak_wavelength}; {widths[position]}; {number_peaks}; {PM_power}; '+SMSR_str.strip()+'; '+OSNR_str.strip()
+                            
+                            commend = f'#cpeak_power;peak_wavelength;peak_width;number_of_peaks;total_power;SMSR;OSNR\n#v{peak_power};{peak_wavelength};{widths[position]};{number_peaks};{PM_power};'+SMSR_str.strip()+';'+OSNR_str.strip()
                         else:
-                            commend = '#c peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; total_power ; SMSR    ; OSNR  \n#v -500'
+                            commend = f'#cpeak_power;peak_wavelength;peak_width;number_of_peaks;total_power;SMSR;OSNR\n#v ; ; ;0;{PM_power}; ; '
 
                         OSA.Export_Doubled_Trace_File(file_name=filename, comment=commend, folder_address=None)
                         av += activ_actuator_volt_step

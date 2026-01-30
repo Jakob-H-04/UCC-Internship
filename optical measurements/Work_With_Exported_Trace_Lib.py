@@ -142,7 +142,7 @@ class txt_File(object):
                 if folder_address is None:
                     path = file_name
                 else:
-                    path = f'{folder_address}/{file_name}'
+                    path = f'{folder_address}\\{file_name}'
                 with open(path, 'r') as f:
                     for line in f:
                         line_striped = line.strip()
@@ -272,7 +272,7 @@ class txt_File(object):
         self.FUNC_NAME = ".Collect_Characterisation_Data()" # use this in exception handling messages
         self.ERR_STATEMENT = "Error: " + self.MOD_NAME_STR + self.FUNC_NAME
 
-        discription = '#I_las_mA; Actuator_0_V; Actuator_1_V; Actuator_2_V; Actuator_3_V; Actuator_4_V; Actuator_5_V; peak_power  ; peak_wavelength   ; peak_width  ; number_of_peaks; total_power ; SMSR    ; OSNR\n'
+        discription = 'I_las_mA;Actuator_0_V;Actuator_1_V;Actuator_2_V;Actuator_3_V;Actuator_4_V;Actuator_5_V;activ_actuator_number;peak_power;peak_wavelength;peak_width;number_of_peaks;total_power;SMSR;OSNR\n'
         value_list = []
         try:
             os.chdir(folder_path)
@@ -310,13 +310,13 @@ class txt_File(object):
                                             for i in range(0, len(Actuator_values)):
                                                 Actuator_values[i] += float(Rest_Voltage)
                                             Actuator_values[int(Activ_Actuator)] = float(Activ_Voltage)
-                                            first_part_values = f'{I_las_mA}; {Actuator_values[0]}; {Actuator_values[1]}; {Actuator_values[2]}; {Actuator_values[3]}; {Actuator_values[4]}; {Actuator_values[5]}'
+                                            first_part_values = f'{I_las_mA};{Actuator_values[0]};{Actuator_values[1]};{Actuator_values[2]};{Actuator_values[3]};{Actuator_values[4]};{Actuator_values[5]};{Activ_Actuator}'
                                             #print(first_part_values)
                                             with open(file_Activ_V, 'r') as f:
                                                 next(f)
                                                 second_line = next(f)
                                                 second_part_values = second_line.strip(' #v\n')
-                                            values = first_part_values+'; '+second_part_values+'\n'
+                                            values = first_part_values+';'+second_part_values+'\n'
                                             #print(values)
                                             value_list.append(values)
                                         else:
@@ -334,7 +334,7 @@ class txt_File(object):
             with open('Settings.txt', 'r') as s:
                 Settings = s.read()
             Settings += '\n'
-            with open('Summarised_Data.txt', 'w') as d:
+            with open('Summarised_Data.csv', 'w') as d:
                 d.write(Settings)
                 d.write(discription)
                 d.writelines(value_list)

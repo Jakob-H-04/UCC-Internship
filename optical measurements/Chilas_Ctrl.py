@@ -1,6 +1,7 @@
 # Import various modules
 
 import os
+import pandas
 import sys
 import glob
 import re
@@ -173,11 +174,139 @@ def Work_with_export_Hacking():
     ERR_STATEMENT = "Error: " + MOD_NAME_STR + FUNC_NAME
     
     wwt = Work_With_Exported_Trace_Lib.txt_File()
-    copied_path = r'C:\Users\ja_he\OneDrive - Hochschule Coburg\Praxissemester-Jakobs_Laptop\UCC-Internship\Chilas_Sweep_Data\Chilas_TLS_09.01.2026_13.46'
+    copied_path = r'C:\Users\ja_he\OneDrive - Hochschule Coburg\Praxissemester-Jakobs_Laptop\UCC-Internship\Chilas_Sweep_Data\Chilas_TLS_26.01.2026_19.08'
     folder_path = str(copied_path)
     wwt.Collect_Characterisation_Data(folder_path=folder_path)
 
+def Plot_over_Actuator(activ_actuator):
 
+    FUNC_NAME = ".Plot_over_Actuator()" # use this in exception handling messages
+    ERR_STATEMENT = "Error: " + MOD_NAME_STR + FUNC_NAME
+
+    try:
+        if activ_actuator in [0, 1, 2, 3, 4, 5]:
+            if activ_actuator == 0:
+                rest_actuator = 1
+            else:
+                rest_actuator = 0
+            filename = 'Summarised_Data.csv'
+            copied_path = r'C:\Users\ja_he\OneDrive - Hochschule Coburg\Praxissemester-Jakobs_Laptop\UCC-Internship\Chilas_Sweep_Data\Chilas_TLS_26.01.2026_19.08'
+            folder_path = str(copied_path)
+            os.chdir(folder_path)
+            experiment = pandas.read_csv(filename, comment='#', sep=';', na_values=' ', skip_blank_lines=True)
+
+            print(list(experiment))
+
+            selected_actuator = experiment[experiment['activ_actuator_number'] == activ_actuator]
+
+            #print(actuator0)
+
+            inactiv_values = numpy.sort(selected_actuator[f'Actuator_{rest_actuator}_V'].unique().tolist())
+            #print(list(inactiv_values))
+            if len(inactiv_values) > 10:
+                second_rest = inactiv_values[::3]
+                #print(second_rest)
+                actuator = selected_actuator[selected_actuator[f'Actuator_{rest_actuator}_V'].isin(second_rest)]
+                #print(actuator)
+            else:
+                actuator = selected_actuator
+            #'''
+            I_las_activ = actuator[actuator['I_las_mA'] == 150]
+
+            rest_Voltage = I_las_activ[f'Actuator_{rest_actuator}_V']
+            activ_Voltage = I_las_activ[f'Actuator_{activ_actuator}_V']
+            peak_powers = I_las_activ['peak_power']
+            peak_wavelength = I_las_activ['peak_wavelength']
+            peak_widths = I_las_activ['peak_width']
+            number_of_peaks = I_las_activ['number_of_peaks']
+            smsr = I_las_activ['SMSR'].str.rsplit(",", n=1).str[-1].astype(float)
+            
+            #print(I_las_activ_0)
+
+            #rest_actuators_at_150mA = I_las_activ_0[I_las_activ_0['Actuator_1_V'] == 12]
+
+            #print(rest_actuators_at_150mA)
+
+            plt.scatter(x=activ_Voltage, y=smsr, c=rest_Voltage, cmap='tab20')
+
+            c_bar = plt.colorbar()
+            c_bar.set_label('Voltage of the non activ Actuators in V')
+
+            #plt.xscale('log')
+            #plt.yscale('log')
+
+            plt.title(f'actuator {activ_actuator} at 150mA laser current')
+            plt.xlabel('Voltage of the activ Actuator in V')
+            plt.ylabel('smsr in dBm')
+
+            plt.show()
+            #'''
+        else:
+            ERR_STATEMENT += '\nactiv_actuator must be in [0, 1, 2, 3, 4, 5]'
+            raise Exception
+        
+    except Exception as e:
+        print(ERR_STATEMENT)
+        print(e)
+        
+def Plot_over_las_curr(actuator_voltage):
+
+    FUNC_NAME = ".Plot_over_las_curr()" # use this in exception handling messages
+    ERR_STATEMENT = "Error: " + MOD_NAME_STR + FUNC_NAME
+
+    try:
+        activ_actuators = [0, 1, 2, 3, 4, 5]
+        filename = 'Summarised_Data.csv'
+        copied_path = r'C:\Users\ja_he\OneDrive - Hochschule Coburg\Praxissemester-Jakobs_Laptop\UCC-Internship\Chilas_Sweep_Data\Chilas_TLS_26.01.2026_19.08'
+        folder_path = str(copied_path)
+        os.chdir(folder_path)
+        experiment = pandas.read_csv(filename, comment='#', sep=';', na_values=' ', skip_blank_lines=True)
+
+        print(list(experiment))
+        
+        for activ in activ_actuators:
+            if activ == 0:
+                selected_actuator = experiment[experiment[f'Actuator_{activ}_V'] == actuator_voltage]
+            else:
+                las_curr_data  = selected_actuator[selected_actuator[f'Actuator_{activ}_V'] == actuator_voltage]
+                selected_actuator = las_curr_data
+            
+
+        #print(actuator0)
+
+        
+        #'''
+        las_curr = las_curr_data['I_las_mA']
+
+        peak_powers = las_curr_data['peak_power']
+        peak_wavelength = las_curr_data['peak_wavelength']
+        peak_widths = las_curr_data['peak_width']
+        number_of_peaks = las_curr_data['number_of_peaks']
+
+        activ_actuator = las_curr_data['activ_actuator_number']    
+        #print(I_las_activ_0)
+
+        #rest_actuators_at_150mA = I_las_activ_0[I_las_activ_0['Actuator_1_V'] == 12]
+
+        #print(rest_actuators_at_150mA)
+
+        plt.scatter(x=las_curr, y=peak_powers, c=activ_actuator, cmap='Set1')
+
+        c_bar = plt.colorbar()
+        c_bar.set_label('Voltage of the non activ Actuators in V')
+
+        #plt.xscale('log')
+        #plt.yscale('log')
+
+        plt.title(f'all actuators at {actuator_voltage}V')
+        plt.xlabel('laser current in mA')
+        plt.ylabel('peak power in dBm')
+
+        plt.show()
+        #'''
+    except Exception as e:
+        print(ERR_STATEMENT)
+        print(e)
 
 def name_first_subdir():
     '''
@@ -200,6 +329,10 @@ if __name__ == '__main__':
 
     #Chilas_Class_Hacking()
 
-    Work_with_export_Hacking()
+    #Work_with_export_Hacking()
+
+    Plot_over_Actuator(5)
+
+    #Plot_over_las_curr(14)
 #'''
 

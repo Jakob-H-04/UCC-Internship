@@ -668,8 +668,8 @@ class VISA_Iface(object):
             if c10:
                 wl_x_string = self.res_manag.query(f'TRACE:X? {self.traces[trace_letter]}')
                 power_y_string= self.res_manag.query(f'TRACE:Y? {self.traces[trace_letter]}')
-                wl_x_list = [float(x)+3 for x in wl_x_string.split(',')]
-                power_y_list = [float(y) for y in power_y_string.split(',')]
+                wl_x_list = [float(x) for x in wl_x_string.split(',')]
+                power_y_list = [float(y)+3 for y in power_y_string.split(',')]
                 wl_X = np.array(wl_x_list)
                 wl_X_nm = wl_X*10**9
                 power_Y_dBm = np.array(power_y_list)
